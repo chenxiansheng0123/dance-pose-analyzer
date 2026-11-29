@@ -4,6 +4,7 @@ import android.content.Intent;
 import android.graphics.Bitmap;
 import android.net.Uri;
 import android.os.Bundle;
+import android.util.Log;
 import android.view.View;
 import android.widget.ProgressBar;
 import android.widget.TextView;
@@ -16,12 +17,9 @@ import com.dancetime.app.pose.DuoFrame;
 import com.dancetime.app.pose.PoseExtractor;
 import com.dancetime.app.score.DanceScorer;
 import com.dancetime.app.score.DuoAnalysis;
-import com.dancetime.app.score.DuoScoreResult;
-import com.dancetime.app.score.FeedbackGenerator;
 import com.google.android.material.button.MaterialButton;
 
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -30,17 +28,16 @@ import java.util.concurrent.Executors;
  *
  * 收到视频 URI + 两个 ROI，然后：
  *   1. 提取师生双人姿态序列
- *   2. DanceScorer.scoreDuo() 评分（含镜像 + 滞后补偿）
- *   3. 显示结果
+ *   2. DanceScorer.analyzeDuo() 详细分析
+ *   3. 直接跳转到 AI 报告页（不再显示技术性的角度误差）
  */
 public class DuoScoreActivity extends AppCompatActivity {
 
     private static final int PICK_VIDEO = 4001;
 
-    private TextView tvStatus, tvScore, tvGrade, tvSummary, tvDetails, tvLag, tvMirror;
-    private View cardResult;
+    private TextView tvStatus;
     private ProgressBar progress;
-    private MaterialButton btnPickVideo, btnRetry, btnViewReport;
+    private MaterialButton btnPickVideo, btnRetry;
 
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private DuoAnalysis lastAnalysis;  // 保存最近一次分析结果，供报告页使用
@@ -53,21 +50,11 @@ public class DuoScoreActivity extends AppCompatActivity {
         setContentView(R.layout.activity_duo_score);
 
         tvStatus     = findViewById(R.id.tv_status);
-        tvScore      = findViewById(R.id.tv_score);
-        tvGrade      = findViewById(R.id.tv_grade);
-        tvSummary    = findViewById(R.id.tv_summary);
-        tvDetails    = findViewById(R.id.tv_details);
-        tvLag        = findViewById(R.id.tv_lag);
-        tvMirror     = findViewById(R.id.tv_mirror);
-        cardResult   = findViewById(R.id.card_result);
         progress     = findViewById(R.id.progress);
         btnPickVideo = findViewById(R.id.btn_pick_video);
         btnRetry     = findViewById(R.id.btn_retry);
-        btnViewReport = findViewById(R.id.btn_view_report);
 
-        cardResult.setVisibility(View.GONE);
         btnRetry.setVisibility(View.GONE);
-        btnViewReport.setVisibility(View.GONE);
 
         if (getSupportActionBar() != null) {
             getSupportActionBar().setTitle("师生对比评分");
@@ -76,33 +63,27 @@ public class DuoScoreActivity extends AppCompatActivity {
 
         btnPickVideo.setOnClickListener(v -> pickVideo());
         btnRetry.setOnClickListener(v -> {
-            cardResult.setVisibility(View.GONE);
             btnRetry.setVisibility(View.GONE);
-            btnViewReport.setVisibility(View.GONE);
-            tvStatus.setText("选择包含老师和你的视频");
             btnPickVideo.setVisibility(View.VISIBLE);
+            tvStatus.setText("选择包含老师和你的视频");
             if (coverImage != null) {
                 coverImage.recycle();
                 coverImage = null;
             }
             lastVideoUri = null;
         });
-        btnViewReport.setOnClickListener(v -> {
-            if (lastAnalysis != null && lastAnalysis.isSuccess()) {
-                ReportActivity.setPendingAnalysis(lastAnalysis);
-                ReportActivity.setCoverImage(coverImage);  // 传封面
-                ReportActivity.setVideoUri(lastVideoUri);  // 传视频 URI
-                startActivity(new Intent(this, ReportActivity.class));
-            }
-        });
 
         tvStatus.setText("选择一个包含老师示范和你跳舞的视频\n（例如：你在教室里跟老师一起跳的录像）");
     }
 
     private void pickVideo() {
+        // 用 ACTION_GET_CONTENT 保留各家系统相册的网格选择界面。
+        // 它给的读权限是临时的、绑在本 Activity 上，所以下面要把视频
+        // 复制到应用私有缓存，播放时才不受权限生命周期影响。
         Intent i = new Intent(Intent.ACTION_GET_CONTENT);
         i.setType("video/*");
         i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         startActivityForResult(Intent.createChooser(i, "选择师生同框视频"), PICK_VIDEO);
     }
 
@@ -110,9 +91,11 @@ public class DuoScoreActivity extends AppCompatActivity {
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == PICK_VIDEO && resultCode == RESULT_OK && data != null) {
+            Uri uri = data.getData();
+            if (uri == null) return;
             // 先进入框选界面让用户框选师生位置
             Intent roiIntent = new Intent(this, RoiSelectorActivity.class);
-            roiIntent.putExtra(RoiSelectorActivity.EXTRA_VIDEO_URI, data.getData().toString());
+            roiIntent.putExtra(RoiSelectorActivity.EXTRA_VIDEO_URI, uri.toString());
             startActivityForResult(roiIntent, 4002);
         }
         if (requestCode == 4002 && resultCode == RESULT_OK && data != null) {
@@ -129,15 +112,25 @@ public class DuoScoreActivity extends AppCompatActivity {
 
     private void runScoring(Uri videoUri, int[] teacherRoi, int[] studentRoi) {
         btnPickVideo.setVisibility(View.GONE);
-        cardResult.setVisibility(View.GONE);
         btnRetry.setVisibility(View.GONE);
         progress.setVisibility(View.VISIBLE);
         tvStatus.setText("正在加载 AI 模型...");
 
-        lastVideoUri = videoUri;  // 保存 URI，报告页用于播放
-
         executor.execute(() -> {
             try {
+                // 1. 把原视频复制到应用缓存，这样权限不受 Activity 生命周期限制
+                runOnUiThread(() -> tvStatus.setText("准备视频..."));
+                java.io.File cacheDir = getCacheDir();
+                java.io.File cachedVideo = new java.io.File(cacheDir, "temp_duo_video.mp4");
+                try (java.io.InputStream in = getContentResolver().openInputStream(videoUri);
+                     java.io.OutputStream out = new java.io.FileOutputStream(cachedVideo)) {
+                    if (in == null) throw new java.io.IOException("无法打开视频");
+                    byte[] buf = new byte[8192];
+                    int len;
+                    while ((len = in.read(buf)) > 0) out.write(buf, 0, len);
+                }
+                lastVideoUri = Uri.fromFile(cachedVideo);  // 保存缓存文件 URI，报告页用于播放
+
                 runOnUiThread(() -> tvStatus.setText("识别老师和学生的姿态关键点..."));
                 PoseExtractor extractor = new PoseExtractor(this);
                 DuoExtractResult extractResult = extractor.extractDuo(
@@ -156,12 +149,19 @@ public class DuoScoreActivity extends AppCompatActivity {
                 DuoAnalysis analysis = DanceScorer.analyzeDuo(frames);
                 lastAnalysis = analysis;
 
-                DuoScoreResult result = new DuoScoreResult(
-                        analysis.score, analysis.jointErrors, analysis.avgLagFrames,
-                        analysis.validFrames, analysis.usedMirror, analysis.error);
-                FeedbackGenerator.Feedback feedback = makeDuoFeedback(result);
+                // 识别完成后直接进入 AI 报告页。
+                // 中间不再显示"左肘基本到位，平均角度误差 5.2°"这类技术性反馈——
+                // 用户看不懂，也不关心角度数值，直接给他能照做的建议。
+                runOnUiThread(() -> {
+                    progress.setVisibility(View.GONE);
+                    tvStatus.setText("分析完成，正在生成报告...");
 
-                runOnUiThread(() -> showResult(result, feedback));
+                    ReportActivity.setPendingAnalysis(analysis);
+                    ReportActivity.setCoverImage(coverImage);
+                    ReportActivity.setVideoUri(lastVideoUri);
+                    startActivity(new Intent(this, ReportActivity.class));
+                    finish();
+                });
 
             } catch (Exception e) {
                 runOnUiThread(() -> {
@@ -171,55 +171,6 @@ public class DuoScoreActivity extends AppCompatActivity {
                 });
             }
         });
-    }
-
-    private FeedbackGenerator.Feedback makeDuoFeedback(DuoScoreResult result) {
-        // 临时包装成 ScoreResult 复用 FeedbackGenerator
-        com.dancetime.app.score.ScoreResult wrapped =
-                new com.dancetime.app.score.ScoreResult(
-                        result.score, result.jointErrors,
-                        result.validFrames, result.error);
-        return FeedbackGenerator.generate(wrapped);
-    }
-
-    private void showResult(DuoScoreResult result, FeedbackGenerator.Feedback feedback) {
-        progress.setVisibility(View.GONE);
-        tvStatus.setText("");
-        cardResult.setVisibility(View.VISIBLE);
-        btnRetry.setVisibility(View.VISIBLE);
-        btnViewReport.setVisibility(View.VISIBLE);
-
-        tvScore.setText(String.format("%.0f", result.score));
-        tvScore.setTextColor(result.score >= 85 ? 0xFF51CF66
-                : result.score >= 70 ? 0xFF7E82F0
-                : result.score >= 55 ? 0xFFFFA94D
-                : result.score >= 40 ? 0xFFFF6B6B : 0xFF868E96);
-
-        String grade = result.score >= 85 ? "A" : result.score >= 70 ? "B"
-                : result.score >= 55 ? "C" : result.score >= 40 ? "D" : "E";
-        String label = result.score >= 85 ? "动作准确" : result.score >= 70 ? "基本正确"
-                : result.score >= 55 ? "有进步空间" : result.score >= 40 ? "需要加强" : "继续练习";
-        tvGrade.setText(grade + " 级 · " + label);
-        tvGrade.setTextColor(tvScore.getCurrentTextColor());
-
-        tvSummary.setText(feedback.summary);
-        tvLag.setText(result.getLagDescription());
-        tvMirror.setText(result.getMirrorDescription());
-
-        // 关节详情
-        StringBuilder sb = new StringBuilder();
-        if (!feedback.strengths.isEmpty()) {
-            sb.append("✅ 做得好\n");
-            for (FeedbackGenerator.Item item : feedback.strengths)
-                sb.append("  ").append(item.text).append("\n");
-            sb.append("\n");
-        }
-        if (!feedback.improvements.isEmpty()) {
-            sb.append("⚠️ 需改进\n");
-            for (FeedbackGenerator.Item item : feedback.improvements)
-                sb.append("  ").append(item.text).append("\n");
-        }
-        tvDetails.setText(sb.toString().trim());
     }
 
     @Override

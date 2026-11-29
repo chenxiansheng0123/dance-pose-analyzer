@@ -51,7 +51,6 @@ public class DualRoiView extends View {
     private final Paint studentFill   = new Paint();
     private final Paint handlePaint   = new Paint();
     private final Paint labelPaint    = new Paint();
-    private final Paint hintPaint     = new Paint();
 
     private Bitmap frameBitmap;
 
@@ -80,12 +79,6 @@ public class DualRoiView extends View {
         labelPaint.setTextSize(40f);
         labelPaint.setAntiAlias(true);
         labelPaint.setFakeBoldText(true);
-
-        hintPaint.setTextSize(26f);
-        hintPaint.setAntiAlias(true);
-        hintPaint.setColor(Color.WHITE);
-        hintPaint.setStyle(Paint.Style.FILL_AND_STROKE);
-        hintPaint.setStrokeWidth(2f);
     }
 
     public void setFrameBitmap(Bitmap bitmap) {
@@ -101,10 +94,27 @@ public class DualRoiView extends View {
         int w = getWidth(), h = getHeight();
         if (w == 0 || h == 0) return;
 
-        // 背景帧
+        // 背景帧：按原视频宽高比居中显示，不拉伸变形
         if (frameBitmap != null && !frameBitmap.isRecycled()) {
-            canvas.drawBitmap(frameBitmap, null,
-                    new android.graphics.Rect(0, 0, w, h), null);
+            int bw = frameBitmap.getWidth();
+            int bh = frameBitmap.getHeight();
+            float videoAspect = (float) bw / bh;
+            float viewAspect = (float) w / h;
+
+            android.graphics.Rect dst;
+            if (videoAspect > viewAspect) {
+                // 视频更宽，左右填满，上下留黑边
+                int drawH = (int) (w / videoAspect);
+                int offsetY = (h - drawH) / 2;
+                dst = new android.graphics.Rect(0, offsetY, w, offsetY + drawH);
+            } else {
+                // 视频更高（或正方形），上下填满，左右留黑边
+                int drawW = (int) (h * videoAspect);
+                int offsetX = (w - drawW) / 2;
+                dst = new android.graphics.Rect(offsetX, 0, offsetX + drawW, h);
+            }
+            canvas.drawColor(Color.BLACK);  // 黑边底色
+            canvas.drawBitmap(frameBitmap, null, dst, null);
         } else {
             canvas.drawColor(Color.BLACK);
         }
@@ -113,9 +123,6 @@ public class DualRoiView extends View {
                 Color.RED, "👨‍🏫 老师", w, h);
         drawBox(canvas, studentRect, studentFill, studentStroke,
                 Color.parseColor("#2196F3"), "🧑 我", w, h);
-
-        // 操作提示（左下角，留出足够边距）
-        canvas.drawText("拖动框边移动 · 拖动角/边控制点调整大小", 20, h - 32, hintPaint);
     }
 
     private void drawBox(Canvas canvas, RectF norm, Paint fill, Paint stroke,

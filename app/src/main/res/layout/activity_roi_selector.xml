@@ -1,4 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  框选页：顶部一行紧凑工具条，其余空间全部留给画面。
+  工具条不叠在画面上，这样拖框时不会被按钮挡住。
+-->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
@@ -6,35 +10,45 @@
     android:orientation="vertical"
     android:background="#000">
 
-    <TextView
-        android:id="@+id/tv_hint"
+    <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="红框 = 老师  蓝框 = 学生"
-        android:textColor="#FFFFFF"
-        android:textSize="14sp"
-        android:gravity="center"
-        android:padding="10dp"
-        android:background="#CC000000" />
+        android:layout_height="48dp"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:paddingStart="16dp"
+        android:paddingEnd="8dp">
+
+        <TextView
+            android:id="@+id/tv_hint"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="红框=老师  蓝框=我 · 拖动框移动，拖控制点调大小"
+            android:textColor="#CCFFFFFF"
+            android:textSize="13sp"
+            android:maxLines="1"
+            android:ellipsize="end" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_confirm"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:minWidth="0dp"
+            android:paddingStart="20dp"
+            android:paddingEnd="20dp"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:text="确认 ✓"
+            android:textSize="14sp"
+            android:textColor="@android:color/white"
+            app:backgroundTint="#7E82F0"
+            app:cornerRadius="20dp" />
+    </LinearLayout>
 
     <com.dancetime.app.ui.DualRoiView
         android:id="@+id/roi_view"
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_weight="1"
-        android:layout_marginBottom="16dp" />
-
-    <com.google.android.material.button.MaterialButton
-        android:id="@+id/btn_confirm"
-        android:layout_width="match_parent"
-        android:layout_height="56dp"
-        android:text="✅ 确认选择，开始分析"
-        android:textSize="16sp"
-        android:textColor="@android:color/white"
-        app:backgroundTint="#7E82F0"
-        app:cornerRadius="12dp"
-        android:layout_marginStart="16dp"
-        android:layout_marginEnd="16dp"
-        android:layout_marginBottom="16dp" />
+        android:layout_weight="1" />
 
 </LinearLayout>

@@ -498,44 +498,78 @@ public class ReportActivity extends AppCompatActivity {
     /**
      * 在弹窗里播放视频的指定片段。
      *
-     * 为什么不用 Intent 跳外部播放器：
-     * ACTION_VIEW 的 "position" extra 不是标准约定，各家播放器支持不一，
-     * 多数会忽略它从头播。自己用 VideoView 才能保证真的跳到那一秒。
+     * 为什么不跳外部播放器：ACTION_VIEW 的 "position" extra 不是标准约定，
+     * 各家播放器支持不一，多数会忽略它从头播。
      *
-     * 从目标时刻往前 1 秒开始播，给出一点前置动作作为上下文，
-     * 直接从问题点开始会看不出动作是怎么进来的。
+     * 为什么要自己控制结束时间：VideoView 只有 seekTo 没有"播到某处停"，
+     * 光设起点会一路播到片尾。这里用 Handler 在终点主动 pause。
+     *
+     * 片段范围：目标时刻前 1 秒 → 后 2 秒，共 3 秒。
+     * 往前给的是动作入场，往后给的是问题之后的收尾，两边都留才看得懂发生了什么。
      */
     private void playVideoAt(float timeSec) {
-        if (videoUri == null) return;
+        if (videoUri == null) {
+            android.widget.Toast.makeText(this, "视频地址丢失，请重新分析", 
+                    android.widget.Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        final int startMs = Math.max(0, (int) ((timeSec - 1f) * 1000));
+        final int clipDurationMs = 3000;   // 片段总长
+        final int endMs = startMs + clipDurationMs;
 
         android.widget.VideoView videoView = new android.widget.VideoView(this);
-        videoView.setVideoURI(videoUri);
+        android.widget.FrameLayout container = new android.widget.FrameLayout(this);
+        container.setBackgroundColor(0xFF000000);
+        container.addView(videoView, new android.widget.FrameLayout.LayoutParams(
+                android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                dp(240)));
 
-        int startMs = Math.max(0, (int) ((timeSec - 1f) * 1000));
+        final android.os.Handler handler = new android.os.Handler(
+                android.os.Looper.getMainLooper());
+        final Runnable stopAtEnd = () -> {
+            if (videoView.isPlaying()) videoView.pause();
+        };
 
         android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(this)
-                .setTitle(String.format(java.util.Locale.US, "第 %.1f 秒附近", timeSec))
-                .setView(videoView)
+                .setTitle(String.format(java.util.Locale.US,
+                        "第 %.1f 秒 · 播放 3 秒片段", timeSec))
+                .setView(container)
                 .setPositiveButton("关闭", (d, w) -> {
+                    handler.removeCallbacks(stopAtEnd);
                     videoView.stopPlayback();
                     d.dismiss();
                 })
-                .setOnDismissListener(d -> videoView.stopPlayback())
+                .setOnDismissListener(d -> {
+                    handler.removeCallbacks(stopAtEnd);
+                    videoView.stopPlayback();
+                })
                 .create();
 
         videoView.setOnPreparedListener(mp -> {
             mp.setLooping(false);
             videoView.seekTo(startMs);
-            videoView.start();
+            // seekTo 之后要等一小会儿才能真正到位，立刻 start 有概率从头播
+            videoView.postDelayed(() -> {
+                videoView.start();
+                // 播放时长 = 片段长度；到点暂停，就只放到片段结尾
+                handler.postDelayed(stopAtEnd, clipDurationMs);
+            }, 150);
         });
+
         videoView.setOnErrorListener((mp, what, extra) -> {
             Log.w(TAG, "视频播放失败 what=" + what + " extra=" + extra);
-            android.widget.Toast.makeText(this,
-                    "这个视频无法播放，可能格式不支持", android.widget.Toast.LENGTH_SHORT).show();
+            handler.removeCallbacks(stopAtEnd);
+            String reason = (what == 1 && extra == -1101)
+                    ? "视频编码格式不支持，建议转成 H.264 的 MP4"
+                    : "播放失败（错误码 " + what + "/" + extra + "）";
+            android.widget.Toast.makeText(this, reason,
+                    android.widget.Toast.LENGTH_LONG).show();
             dialog.dismiss();
             return true;
         });
 
+        videoView.setVideoURI(videoUri);
         dialog.show();
     }
 

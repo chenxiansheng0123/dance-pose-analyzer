@@ -43,22 +43,20 @@ public class RoiSelectorActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        
+        // 隐藏 ActionBar，让画面空间更大
+        if (getSupportActionBar() != null) {
+            getSupportActionBar().hide();
+        }
+        
         setContentView(R.layout.activity_roi_selector);
 
         roiView = findViewById(R.id.roi_view);
-        TextView tvHint = findViewById(R.id.tv_hint);
         MaterialButton btnConfirm = findViewById(R.id.btn_confirm);
 
         String uriStr = getIntent().getStringExtra(EXTRA_VIDEO_URI);
         if (uriStr == null) { finish(); return; }
         videoUri = Uri.parse(uriStr);
-
-        if (getSupportActionBar() != null) {
-            getSupportActionBar().setTitle("框选师生位置");
-            getSupportActionBar().setDisplayHomeAsUpEnabled(true);
-        }
-
-        tvHint.setText("红框 = 老师  蓝框 = 学生\n长按框可拖动调整位置");
 
         // 后台解码第一帧
         executor.execute(() -> {
@@ -104,12 +102,6 @@ public class RoiSelectorActivity extends AppCompatActivity {
         result.putExtra(EXTRA_STUDENT_ROI, studentRoi);
         setResult(RESULT_OK, result);
         finish();
-    }
-
-    @Override
-    public boolean onSupportNavigateUp() {
-        finish();
-        return true;
     }
 
     @Override
