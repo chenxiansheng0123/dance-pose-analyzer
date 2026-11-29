@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 深色主题（默认）- 霓虹运动风 -->
+    <color name="dark_bg_primary">#1A1F3A</color>
+    <color name="dark_bg_secondary">#252B48</color>
+    <color name="dark_bg_tertiary">#2D3454</color>
+    <color name="dark_text_primary">#FFFFFF</color>
+    <color name="dark_text_secondary">#B2B7D0</color>
+    <color name="dark_text_tertiary">#8B92B0</color>
+    <color name="dark_border">#2D3454</color>
+    <color name="dark_time_bg">#1A00F2FE</color>
+    <color name="dark_time_text">#00F2FE</color>
+    <color name="dark_practice_bg">#1A667EEA</color>
+
+    <!-- 浅色主题 - 清爽卡片风 -->
+    <color name="light_bg_primary">#F8F9FA</color>
+    <color name="light_bg_secondary">#FFFFFF</color>
+    <color name="light_bg_tertiary">#E2E8F0</color>
+    <color name="light_text_primary">#1A202C</color>
+    <color name="light_text_secondary">#4A5568</color>
+    <color name="light_text_tertiary">#718096</color>
+    <color name="light_border">#00000000</color>
+    <color name="light_time_bg">#EDF2F7</color>
+    <color name="light_time_text">#4A5568</color>
+    <color name="light_practice_bg">#F0F4FF</color>
+
+    <!-- 共用的强调色（两个主题都一样，作为视觉锚点）-->
+    <color name="accent_gradient_start">#667EEA</color>
+    <color name="accent_gradient_end">#764BA2</color>
+    <color name="accent_cyan">#00F2FE</color>
+    <color name="accent_blue">#4FACFE</color>
+    <color name="accent_pink">#F093FB</color>
+    <color name="accent_red">#F5576C</color>
+    <color name="accent_green">#43E97B</color>
+
+    <!-- 分数等级色 -->
+    <color name="grade_a">#51CF66</color>
+    <color name="grade_b">#7E82F0</color>
+    <color name="grade_c">#FFA94D</color>
+    <color name="grade_d">#FF6B6B</color>
+    <color name="grade_e">#868E96</color>
+</resources>

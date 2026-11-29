@@ -1,0 +1,16 @@
+# 构建产物
+build/
+.gradle/
+*.apk
+*.aab
+*.class
+local.properties
+
+# API Key 等机密配置，不进版本库
+gradle.properties
+secrets.properties
+
+# IDE
+.idea/
+*.iml
+.DS_Store

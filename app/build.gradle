@@ -1,0 +1,54 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.dancetime.app'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "com.dancetime.app"
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName "1.0"
+
+        // DeepSeek API Key 从 gradle.properties 读取（该文件已 gitignore）。
+        // 不硬编码在源码里，换 Key 只需改配置、不用动代码。
+        // 缺失时注入空串，APP 会降级用本地模板生成报告。
+        buildConfigField "String", "DEEPSEEK_API_KEY",
+                "\"${project.findProperty('DEEPSEEK_API_KEY') ?: ''}\""
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    buildTypes {
+        debug {
+            debuggable true
+            minifyEnabled false
+        }
+        release {
+            minifyEnabled true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'androidx.appcompat:appcompat:1.6.1'
+    implementation 'com.google.android.material:material:1.11.0'
+    implementation 'androidx.constraintlayout:constraintlayout:2.1.4'
+    
+    // MediaPipe Tasks Vision - 姿态识别
+    implementation 'com.google.mediapipe:tasks-vision:0.10.14'
+    
+    // Gson - JSON 处理
+    implementation 'com.google.code.gson:gson:2.10.1'
+}

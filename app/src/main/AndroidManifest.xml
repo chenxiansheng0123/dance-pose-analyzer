@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- 网络权限：调用 DeepSeek API 生成报告 -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <!--
+      不需要任何存储权限。
+      视频通过 ACTION_GET_CONTENT 让系统选择器打开，用户选中文件后
+      系统会自动授予该 Uri 的临时读权限，这是 Android 推荐做法。
+      申请 READ_EXTERNAL_STORAGE / READ_MEDIA_VIDEO 反而会弹出
+      多余的权限对话框，且在 Android 13+ 行为不一致。
+    -->
+
+    <application
+        android:allowBackup="true"
+        android:icon="@mipmap/ic_launcher"
+        android:label="舞动时光"
+        android:theme="@style/Theme.MaterialComponents.Light.NoActionBar"
+        android:usesCleartextTraffic="true">
+        
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:configChanges="orientation|screenSize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name=".ui.ScoreActivity"
+            android:exported="false"
+            android:screenOrientation="portrait" />
+
+        <activity
+            android:name=".ui.CreateActionActivity"
+            android:exported="false"
+            android:screenOrientation="portrait" />
+
+        <!-- 师生同框对比模式 -->
+        <activity
+            android:name=".ui.DuoScoreActivity"
+            android:exported="false"
+            android:screenOrientation="portrait" />
+
+        <!-- 框选师生位置（横屏，因为师生同框视频通常是横向的） -->
+        <activity
+            android:name=".ui.RoiSelectorActivity"
+            android:exported="false"
+            android:screenOrientation="landscape" />
+
+        <!-- AI 分析报告 -->
+        <activity
+            android:name=".ui.ReportActivity"
+            android:exported="false"
+            android:screenOrientation="portrait" />
+
+    </application>
+</manifest>
