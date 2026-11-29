@@ -50,39 +50,48 @@ AI-powered dance pose analysis Android app with teacher-student comparison, dual
 ┌─────────────────────────────────────────────────────┐
 │                   MainActivity                       │
 │  ┌────────────┐  ┌────────────┐  ┌────────────┐   │
-│  │ Select     │  │ Select     │  │ Crop       │   │
-│  │ Teacher    │→ │ Student    │→ │ Timeline   │   │
-│  │ Video      │  │ Video      │  │            │   │
+│  │ Tap        │  │ Select     │  │ Mark ROI   │   │
+│  │ 师生对比    │→ │ Same-Frame │→ │ (Red=Teach │   │
+│  │            │  │ Video      │  │  Blue=Me)  │   │
 │  └────────────┘  └────────────┘  └────────────┘   │
 └─────────────────────────────────────────────────────┘
               ↓
 ┌─────────────────────────────────────────────────────┐
-│              PoseExtractor (Service)                 │
+│          RoiSelectorActivity (Fullscreen)            │
 │  ┌──────────────────────────────────────────────┐  │
-│  │  MediaPipe Pose Landmarker                   │  │
-│  │  • Extract 33 keypoints per frame            │  │
-│  │  • Normalize coordinates                      │  │
-│  │  • Calculate joint angles                     │  │
-│  └──────────────────────────────────────────────┘  │
-│               ↓                                     │
-│  ┌──────────────────────────────────────────────┐  │
-│  │  DuoAnalysis (Scorer)                        │  │
-│  │  • Frame alignment (DTW)                     │  │
-│  │  • Similarity scoring (0-100)                │  │
-│  │  • Dimension scoring (5 aspects)             │  │
-│  │  • Issue detection (joint/timeline)          │  │
+│  │  Fullscreen video preview (~96% of screen)   │  │
+│  │  • Aspect ratio preserved (letterboxed)      │  │
+│  │  • Drag red/blue boxes to mark positions     │  │
+│  │  • Tap "确认 ✓" button when done             │  │
 │  └──────────────────────────────────────────────┘  │
 └─────────────────────────────────────────────────────┘
               ↓
 ┌─────────────────────────────────────────────────────┐
-│                 ReportActivity                       │
+│         DuoScoreActivity (Background Work)           │
+│  ┌──────────────────────────────────────────────┐  │
+│  │  1. Cache video to app private dir           │  │
+│  │  2. PoseExtractor: MediaPipe extracts 33     │  │
+│  │     keypoints from teacher & student ROIs    │  │
+│  │  3. DanceScorer.analyzeDuo(): compute        │  │
+│  │     • Overall score (0-100)                  │  │
+│  │     • 5D breakdown (framework, core, etc.)   │  │
+│  │     • Timeline issues with timestamps        │  │
+│  │     • Joint deviation analysis               │  │
+│  │  4. Auto-launch ReportActivity               │  │
+│  └──────────────────────────────────────────────┘  │
+└─────────────────────────────────────────────────────┘
+              ↓
+┌─────────────────────────────────────────────────────┐
+│            ReportActivity (AI Report)                │
 │  ┌────────────┐              ┌─────────────────┐   │
-│  │ DeepSeek   │──Success──→  │ AI Report       │   │
-│  │ API Client │              │ • Summary       │   │
-│  │            │──Failure──→  │ • Key Points    │   │
-│  │            │              │ • Radar Chart   │   │
-│  └────────────┘              │ • Issue Cards   │   │
-│                              └─────────────────┘   │
+│  │ DeepSeek   │──Success──→  │ Gradient Score  │   │
+│  │ API Client │              │ Radar Chart     │   │
+│  │            │──Failure──→  │ AI Summary      │   │
+│  │            │              │ Issue Cards with│   │
+│  │            │              │ ▶ Play Segment  │   │
+│  └────────────┘              └─────────────────┘   │
+│  • Play 3-second clips (issue_time -1s to +2s)      │
+│  • Theme toggle (Dark neon / Light clean)           │
 └─────────────────────────────────────────────────────┘
 ```
 
@@ -164,12 +173,19 @@ Or use Android Studio's Run button.
 
 ## Usage
 
-1. **Select Teacher Video**: Tap "师生对比" button, select reference video
-2. **Select Student Video**: Choose the student's performance video
-3. **Crop Timeline**: Drag handles to select the analysis segment (max 10s)
-4. **Wait for Analysis**: Pose extraction takes ~30-50 seconds
-5. **View Report**: Tap "生成分析报告" to get AI feedback
-6. **Toggle Theme**: Use the menu (⋮) in report page to switch Dark/Light mode
+1. **Select Video**: Tap "师生对比" and pick one video where teacher and student dance in the same frame
+2. **Mark Positions**: In the fullscreen preview, drag the red box over the teacher and the blue box over yourself, then tap "确认 ✓"
+3. **Wait for Analysis**: Pose extraction takes ~30-50 seconds
+4. **Read the Report**: The AI report opens automatically when analysis finishes
+5. **Replay Problems**: Tap "▶ 播放片段" on an issue card to watch that 3-second moment
+6. **Toggle Theme**: Use the top-right menu on the report page to switch Dark/Light mode
+
+## UX Notes
+
+- **No technical intermediate page**: Analysis goes straight to the AI report. Joint angles and degree errors are used internally but never shown to the user.
+- **ROI selector layout**: ActionBar hidden, a single 48dp toolbar holds the hint and confirm button, and the frame fills the rest of the screen. The frame keeps its original aspect ratio with letterboxing, and box coordinates are normalized to the frame area so they map exactly to video pixels.
+- **Segment playback**: Clips run from 1s before to 2s after the issue time, then pause automatically.
+- **Video caching**: The picked video is copied to the app cache before analysis. `ACTION_GET_CONTENT` grants a temporary read permission tied to the picking Activity, so without the copy the report page could not play the video after that Activity finished.
 
 ## Key Technologies
 
