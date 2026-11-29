@@ -1,162 +1,242 @@
-# 舞动时光 - Android 本地推理版
+# Dance Pose Analyzer
 
-**完全不依赖电脑服务器的本地 AI 评分 APP**
+AI-powered dance pose analysis Android app with teacher-student comparison, dual-theme UI and 5-dimension radar chart visualization.
 
----
+## Features
 
-## ✅ 已完成功能
+### Core Analysis
+- **Real-time Pose Extraction**: Uses MediaPipe Pose Landmarker to extract 33 body keypoints from video
+- **Teacher-Student Comparison**: Frame-by-frame alignment and similarity scoring
+- **Multi-dimension Scoring**: Framework, Core, Rhythm, Power, Coordination (0-100 scale)
+- **Issue Detection**: Identifies specific problems with timestamps and practice suggestions
 
-### 1. 核心技术栈
-- **姿态识别**：MediaPipe Pose Landmarker（端侧 TensorFlow Lite + XNNPACK 加速）
-- **视频处理**：MediaMetadataRetriever 逐帧解码（500ms 采样率）
-- **时序对齐**：DTW (Dynamic Time Warping) 算法
-- **评分引擎**：8 个关键关节角度对比 + 加权平均 + 惩罚机制
-- **数据存储**：JSON 本地存储（内部存储目录，不需要权限）
+### AI Report Generation
+- **DeepSeek API Integration**: Generates detailed natural language feedback
+- **Local Fallback**: Basic report when network unavailable
+- **Structured Output**: Summary, key points, dimensional analysis, issue details
 
-### 2. 功能模块
-- ✅ 创建标准动作（从视频提取姿态序列）
-- ✅ 视频评分（DTW 对齐 + 关节角度误差计算）
-- ✅ 反馈生成（优点/缺点、改进建议）
-- ✅ 动作列表管理（查看、删除）
-- ✅ 原生 UI（Material Design 3）
+### UI/UX
+- **Dual Theme Support**: 
+  - 🌙 **Dark Mode** (Neon Sports): Deep blue-black background with fluorescent cyan accents
+  - ☀️ **Light Mode** (Clean Card): Soft gray-white with gentle shadows
+- **Radar Chart Visualization**: Pentagon chart showing 5-dimension performance
+- **Gradient Cards**: Score card, issue numbers, play buttons with purple-blue gradients
+- **Priority Labels**: Pink gradient badges highlighting the most important issues
+- **Theme Persistence**: Saves user preference via SharedPreferences
 
-### 3. 性能指标（测试机：Redmi K70）
-- **模型加载**：362-408 ms
-- **视频解码推理**：48 帧 / 26-29 秒（约 540 ms/帧，含解码+推理）
-- **DTW 评分**：18-26 ms
-- **推理精度**：自比满分 100.0（和 Python 基线完全一致）
-- **区分能力**：相同动作 100 分 vs 不同动作 45 分
+## Screenshots
 
-### 4. 质量把关
-- 识别率 <80% 的视频拒绝作为标准动作
-- 视频要求：单人、全身、正/侧面、光线充足
+### Dark Mode
+<table>
+  <tr>
+    <td><img src="docs/screenshots/dark-top.png" width="250"/><br/>Score Card</td>
+    <td><img src="docs/screenshots/dark-radar.png" width="250"/><br/>Radar Chart</td>
+    <td><img src="docs/screenshots/dark-issues.png" width="250"/><br/>Issue Cards</td>
+  </tr>
+</table>
 
----
+### Light Mode
+<table>
+  <tr>
+    <td><img src="docs/screenshots/light-top.png" width="250"/><br/>Score Card</td>
+    <td><img src="docs/screenshots/light-radar.png" width="250"/><br/>Radar Chart</td>
+    <td><img src="docs/screenshots/light-issues.png" width="250"/><br/>Issue Cards</td>
+  </tr>
+</table>
 
-## 📦 交付文件
+## Architecture
 
-**APK 下载**：
 ```
-http://192.168.0.46:8765/app.apk
-大小：54.7 MB
+┌─────────────────────────────────────────────────────┐
+│                   MainActivity                       │
+│  ┌────────────┐  ┌────────────┐  ┌────────────┐   │
+│  │ Select     │  │ Select     │  │ Crop       │   │
+│  │ Teacher    │→ │ Student    │→ │ Timeline   │   │
+│  │ Video      │  │ Video      │  │            │   │
+│  └────────────┘  └────────────┘  └────────────┘   │
+└─────────────────────────────────────────────────────┘
+              ↓
+┌─────────────────────────────────────────────────────┐
+│              PoseExtractor (Service)                 │
+│  ┌──────────────────────────────────────────────┐  │
+│  │  MediaPipe Pose Landmarker                   │  │
+│  │  • Extract 33 keypoints per frame            │  │
+│  │  • Normalize coordinates                      │  │
+│  │  • Calculate joint angles                     │  │
+│  └──────────────────────────────────────────────┘  │
+│               ↓                                     │
+│  ┌──────────────────────────────────────────────┐  │
+│  │  DuoAnalysis (Scorer)                        │  │
+│  │  • Frame alignment (DTW)                     │  │
+│  │  • Similarity scoring (0-100)                │  │
+│  │  • Dimension scoring (5 aspects)             │  │
+│  │  • Issue detection (joint/timeline)          │  │
+│  └──────────────────────────────────────────────┘  │
+└─────────────────────────────────────────────────────┘
+              ↓
+┌─────────────────────────────────────────────────────┐
+│                 ReportActivity                       │
+│  ┌────────────┐              ┌─────────────────┐   │
+│  │ DeepSeek   │──Success──→  │ AI Report       │   │
+│  │ API Client │              │ • Summary       │   │
+│  │            │──Failure──→  │ • Key Points    │   │
+│  │            │              │ • Radar Chart   │   │
+│  └────────────┘              │ • Issue Cards   │   │
+│                              └─────────────────┘   │
+└─────────────────────────────────────────────────────┘
 ```
 
-**源代码目录**：
+## Project Structure
+
 ```
-D:\deepseek-harness\default-workspace\dance-app\
-  app\src\main\java\com\dancetime\app\
-    pose\
-      PoseExtractor.java       # 视频解码 + MediaPipe 推理
-      PoseFrame.java           # 单帧姿态数据
-      JointAngle.java          # 关节角度
-    score\
-      DanceScorer.java         # DTW + 评分引擎
-      ScoreResult.java         # 评分结果
-      FrameScore.java          # 单帧分数
-      FeedbackGenerator.java   # 反馈生成
-    store\
-      ActionStore.java         # 标准动作存储
-      ActionMeta.java          # 元数据
-    ui\
-      ActionsAdapter.java      # 列表适配器
-      CreateActionActivity.java # 创建动作
-      ScoreActivity.java       # 评分界面
-    MainActivity.java          # 主界面
+dance-app/
+├── app/src/main/
+│   ├── assets/
+│   │   └── pose_landmarker.task      # MediaPipe model (5.6MB)
+│   ├── java/com/dancetime/app/
+│   │   ├── MainActivity.java          # Video selection & cropping
+│   │   ├── pose/
+│   │   │   ├── PoseExtractor.java     # MediaPipe wrapper service
+│   │   │   ├── PoseFrame.java         # Single-person keypoints
+│   │   │   ├── DuoFrame.java          # Teacher-student pair
+│   │   │   └── JointAngle.java        # Angle calculation
+│   │   ├── score/
+│   │   │   ├── DanceScorer.java       # Frame alignment & scoring
+│   │   │   ├── DuoAnalysis.java       # Multi-dimension analysis
+│   │   │   └── DuoScoreResult.java    # Result container
+│   │   ├── report/
+│   │   │   ├── DeepSeekClient.java    # API client (Chat Completion)
+│   │   │   ├── DanceReport.java       # Structured report model
+│   │   │   └── ReportGenerator.java   # JSON parsing & fallback
+│   │   └── ui/
+│   │       ├── ReportActivity.java    # Report display
+│   │       ├── RadarChartView.java    # Custom radar chart
+│   │       └── ThemeManager.java      # Theme state & colors
+│   └── res/
+│       ├── layout/
+│       │   ├── activity_main.xml
+│       │   └── activity_report.xml
+│       ├── values/
+│       │   └── colors.xml             # Dual-theme color palette
+│       └── menu/
+│           └── menu_report.xml        # Theme toggle action
+├── build.gradle
+├── gradle.properties                  # API_KEY (not in git)
+└── README.md
 ```
 
+## Setup
+
+### Prerequisites
+- Android Studio Hedgehog or later
+- Android SDK 24+ (target 34)
+- Gradle 8.0+
+- Java 17+
+
+### Configuration
+
+1. Clone the repository:
+```bash
+git clone https://github.com/chenxiansheng0123/dance-pose-analyzer.git
+cd dance-pose-analyzer
+```
+
+2. Create `gradle.properties` in project root:
+```properties
+# DeepSeek API Configuration
+API_KEY=sk-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+API_BASE_URL=https://api.deepseek.com
+```
+
+3. Sync Gradle and build:
+```bash
+./gradlew build
+```
+
+### Running
+
+Connect an Android device or start an emulator, then:
+```bash
+./gradlew installDebug
+```
+
+Or use Android Studio's Run button.
+
+## Usage
+
+1. **Select Teacher Video**: Tap "师生对比" button, select reference video
+2. **Select Student Video**: Choose the student's performance video
+3. **Crop Timeline**: Drag handles to select the analysis segment (max 10s)
+4. **Wait for Analysis**: Pose extraction takes ~30-50 seconds
+5. **View Report**: Tap "生成分析报告" to get AI feedback
+6. **Toggle Theme**: Use the menu (⋮) in report page to switch Dark/Light mode
+
+## Key Technologies
+
+- **MediaPipe Pose Landmarker**: 33-point body tracking (BlazePose model)
+- **Dynamic Time Warping (DTW)**: Frame alignment for different video speeds
+- **DeepSeek R1 API**: Natural language report generation
+- **Material Design 3**: CardView, gradients, theme system
+- **Custom Canvas Drawing**: Radar chart with dynamic coloring
+
+## Scoring Algorithm
+
+### Frame Similarity (0-100)
+- Computes weighted Euclidean distance of normalized keypoints
+- Weights: arms (1.5×), legs (1.2×), torso (1.0×)
+- Applies sigmoid transform: `100 / (1 + exp(k × (distance - threshold)))`
+
+### 5-Dimension Scoring
+1. **Framework** (架型): Upper body posture, shoulder-hip alignment
+2. **Core** (核心): Torso stability, hip-spine coordination
+3. **Rhythm** (节奏): Temporal consistency via velocity correlation
+4. **Power** (力量): Joint angle range and variance
+5. **Coordination** (协调性): Multi-joint symmetry and synchronization
+
+### Issue Detection
+- **Joint Issues**: Per-joint distance > 0.15 (normalized)
+- **Timeline Issues**: Frame score < 60, grouped into continuous segments
+- Prioritizes by: duration × severity × joint importance
+
+## Development Notes
+
+### Theme Implementation
+- `ThemeManager.java`: Centralized color and state management
+- `colors.xml`: Dual palette (dark_*, light_* prefixes)
+- `styleCard()`: Applies border (dark) or shadow (light) based on theme
+- `recreate()`: Rebuilds Activity when theme toggles
+
+### Radar Chart Rendering
+- Pentagon with 5 vertices (framework, core, rhythm, power, coordination)
+- Draws guide circles, axes, labels, and filled data polygon
+- Adapts colors for dark (cyan accent) and light (blue accent) themes
+
+### API Integration
+- `DeepSeekClient.java`: POST to `/chat/completions` with structured prompt
+- JSON schema enforcement via system message
+- 15s timeout with fallback to `ReportGenerator.generateFallback()`
+
+## Future Enhancements
+
+- [ ] Real-time camera comparison mode
+- [ ] Historical report archive
+- [ ] Export report as PDF/image
+- [ ] Multi-angle video fusion
+- [ ] Social sharing features
+- [ ] Instructor feedback loop
+
+## License
+
+MIT License - feel free to use this project for learning and development.
+
+## Credits
+
+- **MediaPipe**: Google's open-source ML framework
+- **DeepSeek**: AI report generation API
+- **Material Design**: Google's UI design system
+
 ---
 
-## 🧪 验证结果
-
-### 端到端自测（已验证）
-- ✅ 视频解码 + 推理：48 帧识别成功
-- ✅ DTW 对齐：58 对，耗时 26ms
-- ✅ 评分引擎：自比 100.0，跨段 45.2（区分正常）
-- ✅ 存储系统：保存/加载/删除正常
-
-### 算法一致性验证（已验证）
-- Java 版 `running_man` 自比：**100.00**（Python: 100.0）✅
-- Java 版 `segment_a vs running_man`：**69.73**（Python: 70.7，误差 0.97）✅
-
----
-
-## 📱 使用流程
-
-1. **创建标准动作**
-   - 点「+ 创建标准动作」
-   - 输入名称
-   - 选择示范视频（5-30 秒，单人全身）
-   - 等待 AI 分析（约 20-40 秒）
-
-2. **评分**
-   - 点动作卡片的「选择你的视频评分」
-   - 选择要评分的视频
-   - 查看结果：分数、等级、优点/缺点
-
----
-
-## 🔧 技术细节
-
-### 评分算法（和 Python 版完全一致）
-1. **关节角度计算**：8 个关键关节（肘、肩、膝、髋）
-2. **单帧评分**：
-   - 角度误差 → 单关节分数（容忍度 45°）
-   - 加权平均（手臂权重 2.0，腿部 1.2）
-   - 惩罚最差关节（防止单点严重偏差被稀释）
-3. **DTW 时序对齐**：
-   - 窗口比例 0.3，斜率约束
-   - 距离函数：关节角度差的归一化均方根
-4. **总分**：所有对齐帧分数的算术平均（>0 的帧）
-
-### 采样策略
-- 间隔：500ms（2 fps）
-- 解码模式：`OPTION_CLOSEST`（精确到请求时刻，非关键帧）
-- 最大帧数：400 帧（防止超长视频）
-
----
-
-## 🎯 核心成就
-
-✅ **完全本地化**：不需要电脑、不需要网络、不需要服务器  
-✅ **算法验证**：Java 和 Python 评分结果误差 <1 分  
-✅ **端到端测试**：真机完整链路通过  
-✅ **用户体验**：原生 UI + Material Design  
-✅ **质量把关**：识别率检查 + 视频要求提示  
-
----
-
-## 📊 对比：本地推理版 vs WebView 版
-
-| 维度 | 本地推理版 | WebView 版 |
-|---|---|---|
-| **依赖电脑** | ❌ 不需要 | ✅ 必须 |
-| **推理位置** | 手机本地 | 电脑 Python |
-| **推理延迟** | 540 ms/帧 | 12-31 ms/帧（但要网络传输） |
-| **评分耗时** | 26 ms | 类似 |
-| **APK 大小** | 54.7 MB | 2.9 MB |
-| **用户体验** | 原生界面 | H5 界面 |
-| **离线使用** | ✅ 支持 | ❌ 不支持 |
-
----
-
-## 🚀 后续优化方向（可选）
-
-1. **性能优化**
-   - 视频解码改用 MediaCodec API（异步硬解，可能快 3-5 倍）
-   - 推理改用 GPU delegate（如果设备支持）
-
-2. **功能增强**
-   - 实时相机评分（边跳边看分数）
-   - 动作对比可视化（骨架叠加）
-   - 分享/导出评分报告
-
-3. **体验优化**
-   - 进度条细化（显示当前是第几帧）
-   - 视频预览缩略图
-   - 多语言支持
-
----
-
-**开发完成时间**：2026-11-28  
-**测试设备**：Redmi K70 (Android 14)  
-**总耗时**：约 4 小时（规划 → 实现 → 验证 → 修复 bug → 交付）
+**Repository**: https://github.com/chenxiansheng0123/dance-pose-analyzer  
+**Author**: chenxiansheng0123  
+**Last Updated**: 2026-11-29
